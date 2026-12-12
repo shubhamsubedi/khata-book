@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>Khata book</title>
+<meta name="claude:search" content="A mobile ledger for a small garment manufacturing business. Record fabric and lace imported in meters, items supplied to wholesale shops, money received, and items given to and made by workers with their wages. Add item categories with rupee rates and see what each shop and worker owes. Works like a khata book or business ledger app.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: one narrow ledger column, sticky title bar, bottom tab bar, entry form as a bottom sheet.
+   Palette: green-tinted paper neutrals, deep teal for money in and stock, madder red for money owed, brass for raw material. */
+:root{
+  --bg:#F1F4F1; --surface:#FFFFFF; --ink:#17211C; --muted:#5C6A63; --line:#D8DFDA;
+  --accent:#1D6A54; --accent-ink:#FFFFFF; --ok-bg:#DDEDE6;
+  --due:#B03F2D; --due-bg:#F7E4DF; --brass:#8F6511; --brass-bg:#F4EAD2;
+  --font-display:'Space Grotesk',system-ui,sans-serif; --font-body:'Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E1411; --surface:#16201B; --ink:#E6EEE8; --muted:#97A69E; --line:#26342C;
+    --accent:#52B898; --accent-ink:#06120C; --ok-bg:#163226;
+    --due:#F0897A; --due-bg:#3A1E19; --brass:#E0B455; --brass-bg:#32270F; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0E1411; --surface:#16201B; --ink:#E6EEE8; --muted:#97A69E; --line:#26342C;
+  --accent:#52B898; --accent-ink:#06120C; --ok-bg:#163226;
+  --due:#F0897A; --due-bg:#3A1E19; --brass:#E0B455; --brass-bg:#32270F; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--font-body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 150px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.wrap{max-width:720px;margin:0 auto}
+h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--bg);border-bottom:1px solid var(--line)}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-block:12px}
+.bar h1{font-size:22px;font-weight:700;letter-spacing:-.01em}
+.bar .tag{margin:0;color:var(--muted);font-size:13px}
+.status{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:3px 10px;white-space:nowrap}
+.status.warn{color:var(--due);border-color:var(--due)}
+#main{padding-block:8px 0;outline:none}
+.muted{color:var(--muted)}
+.sec{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-block:24px 8px}
+.sec h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.cards,.tiles{display:grid;gap:10px}
+.cards{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.tiles{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.card,.tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.val{font-family:var(--font-display);font-weight:600;font-size:20px;font-variant-numeric:tabular-nums;margin-top:4px;overflow-wrap:anywhere}
+.val.big{font-size:26px}
+.sub{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.pos{color:var(--accent)} .neg{color:var(--due)}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.item{display:flex;gap:12px;align-items:center;justify-content:space-between;width:100%;padding:12px 14px;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.list>.item:first-child{border-top:0}
+.item .main{min-width:0;flex:1}
+.item .t1{font-weight:600;overflow-wrap:anywhere}
+.item .amt{font-family:var(--font-display);font-weight:600;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.item .amt small{display:block;font-family:var(--font-body);font-weight:400;font-size:12px;color:var(--muted)}
+.pill{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted);vertical-align:1px}
+.pill.in{background:var(--ok-bg);color:var(--accent);border-color:transparent}
+.pill.out{background:var(--due-bg);color:var(--due);border-color:transparent}
+.pill.mat{background:var(--brass-bg);color:var(--brass);border-color:transparent}
+.empty{padding:18px 14px;color:var(--muted)}
+.btn{font:inherit;font-weight:600;min-height:44px;padding:9px 16px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.btn.danger{color:var(--due)}
+.btn:disabled{opacity:.55;cursor:default}
+.link{font:inherit;background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:inherit;font-size:14px;min-height:40px;padding:6px 14px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.scroller{overflow-x:auto;margin-block:4px 0}
+.scroller .chips{flex-wrap:nowrap;width:max-content}
+.tbl-wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;min-width:520px;font-variant-numeric:tabular-nums}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600;text-align:left}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:right;white-space:nowrap}
+.back{margin-block:12px 0}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);
+  padding:6px max(16px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.nav-in{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.nav button{font:inherit;font-size:13px;font-weight:600;min-height:44px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
+.nav button[aria-current="page"]{color:var(--accent);background:var(--ok-bg)}
+.fab{position:fixed;z-index:21;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(74px + env(safe-area-inset-bottom,0px));
+  font:inherit;font-weight:600;min-height:48px;padding:0 20px;border-radius:99px;border:0;background:var(--accent);color:var(--accent-ink);box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
+.toast{position:fixed;z-index:60;left:50%;transform:translateX(-50%);bottom:calc(130px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600}
+.sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.backdrop{position:absolute;inset:0;background:rgba(8,14,11,.55)}
+.panel{position:relative;width:100%;max-width:560px;max-height:94%;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:16px 16px 0 0;
+  padding:16px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+@media (min-width:640px){.sheet{align-items:center}.panel{border-radius:16px}}
+.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.panel-head h2{font-size:18px}
+.x{font:inherit;font-size:22px;line-height:1;width:44px;height:44px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
+.form{display:grid;gap:14px}
+.fld{display:grid;gap:6px;min-width:0}
+.fld>span.l{font-size:13px;font-weight:600}
+.fld .hint{font-size:12px;color:var(--muted);margin:0}
+input,select{font:inherit;font-size:16px;width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid2>*{min-width:0}
+.err{margin:0;color:var(--due);font-weight:600}
+.formbtns{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+  <div><h1>Khata book</h1><p class="tag">Imports, shops and workers</p></div>
+  <span id="status" class="status">Connecting</span>
+</div></header>
+<main class="wrap" id="main" tabindex="-1"></main>
+<button class="fab" id="fab" type="button" hidden>+ New entry</button>
+<nav class="nav" aria-label="Sections"><div class="nav-in" id="nav"></div></nav>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<div class="sheet" id="sheet" hidden>
+  <div class="backdrop" id="backdrop"></div>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="panel-head"><h2 id="sheet-title"></h2><button class="x" id="sheet-x" type="button" aria-label="Close">&times;</button></div>
+    <div id="sheet-body"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var $=function(s,r){return (r||document).querySelector(s)};
+function h(tag,attrs){
+  var e=document.createElement(tag);
+  if(attrs){Object.keys(attrs).forEach(function(k){
+    var v=attrs[k]; if(v==null||v===false)return;
+    if(k==='class')e.className=v;
+    else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),v);
+    else if(v===true)e.setAttribute(k,'');
+    else e.setAttribute(k,v);
+  });}
+  for(var i=2;i<arguments.length;i++){add(e,arguments[i]);}
+  return e;
+}
+function add(e,k){
+  if(k==null||k===false)return;
+  if(Array.isArray(k)){k.forEach(function(x){add(e,x)});return;}
+  e.append(k.nodeType?k:document.createTextNode(String(k)));
+}
+
+/* ---------- constants ---------- */
+var TYPES={
+  import:{label:'Import material',tag:'Import',kinds:['supplier'],optParty:true,item:'material',pill:'mat',amt:'Cost (Rs)'},
+  supply:{label:'Supply to shop',tag:'Supply',kinds:['shop'],item:'product',pill:'',amt:'Amount (Rs)'},
+  receive:{label:'Money received',tag:'Received',kinds:['shop'],money:true,pill:'in',amt:'Amount received (Rs)'},
+  give:{label:'Give to worker',tag:'Given',kinds:['employee'],item:'any',pill:'mat',amt:'Value (Rs)'},
+  return:{label:'Worker returns',tag:'Returned',kinds:['employee'],item:'product',pill:'',amt:'Wage (Rs)'},
+  pay:{label:'Pay',tag:'Paid',kinds:['employee','supplier'],money:true,pill:'out',amt:'Amount paid (Rs)'}
+};
+var TYPE_ORDER=['import','supply','receive','give','return','pay'];
+var KIND={shop:{one:'shop',many:'Shops',add:'Add shop'},employee:{one:'worker',many:'Workers',add:'Add worker'},supplier:{one:'supplier',many:'Suppliers',add:'Add supplier'}};
+var MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+var VIEWS=['home','khata','entries','items'];
+var VIEW_LABEL={home:'Home',khata:'Khata',entries:'Entries',items:'Items'};
+
+/* ---------- formatting ---------- */
+var nf=new Intl.NumberFormat('en-IN',{maximumFractionDigits:2});
+function r2(n){return Math.round((n||0)*100)/100}
+function rs(n){return 'Rs '+nf.format(r2(n))}
+function qtyf(n,u){return nf.format(r2(n))+' '+(u||'')}
+function fdate(s){if(!s)return '';var p=s.split('-').map(Number);return p[2]+' '+MONTHS[p[1]-1]+' '+p[0]}
+function todayStr(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function byName(a,b){return String(a.name).localeCompare(String(b.name))}
+function cmpAsc(a,b){return (a.date||'').localeCompare(b.date||'')||((a.createdAt||0)-(b.createdAt||0))}
+function cmpDesc(a,b){return cmpAsc(b,a)}
+
+/* ---------- state ---------- */
+var state={items:[],parties:[],txns:[],ready:{items:false,parties:false,txns:false},fresh:{items:false,parties:false,txns:false},
+  mode:'connecting',slow:false,error:false,view:'home',partyId:null,khataTab:'shop',entryFilter:'all'};
+var store=null;
+function itemById(id){return state.items.find(function(x){return x.id===id})}
+function partyById(id){return state.parties.find(function(x){return x.id===id})}
+
+/* ---------- storage ---------- */
+function localStore(){
+  var mem={items:[],parties:[],txns:[]},subs={};
+  Object.keys(mem).forEach(function(c){try{mem[c]=JSON.parse(localStorage.getItem('khata-book:'+c)||'[]')}catch(e){}});
+  function persist(c){try{localStorage.setItem('khata-book:'+c,JSON.stringify(mem[c]))}catch(e){}}
+  function emit(c){(subs[c]||[]).forEach(function(f){f(mem[c].slice())})}
+  return{
+    kind:'local',
+    newId:function(){return Math.random().toString(36).slice(2,10)+Date.now().toString(36)},
+    subscribe:function(c,cb){(subs[c]=subs[c]||[]).push(cb);setTimeout(function(){cb(mem[c].slice())},0)},
+    save:function(c,id,data){
+      var row=Object.assign({},data,{id:id});
+      mem[c]=mem[c].filter(function(x){return x.id!==id}).concat([row]);persist(c);emit(c);return Promise.resolve();
+    },
+    remove:function(c,id){mem[c]=mem[c].filter(function(x){return x.id!==id});persist(c);emit(c);return Promise.resolve()}
+  };
+}
+function dbStore(db){
+  return{
+    kind:'db',
+    newId:function(){return db.collection('txns').doc().id},
+    subscribe:function(c,cb,err){
+      return db.collection(c).onSnapshot(function(s){
+        cb(s.docs.map(function(d){return Object.assign({},d.data(),{id:d.id})}),s.metadata);
+      },function(e){if(err)err(e)});
+    },
+    save:function(c,id,data){return db.collection(c).doc(id).set(data)},
+    remove:function(c,id){return db.collection(c).doc(id).delete()}
+  };
+}
+
+/* ---------- ledger maths ---------- */
+function delta(t,kind){
+  var a=Number(t.amount)||0;
+  if(kind==='shop')return t.type==='supply'?a:t.type==='receive'?-a:0;
+  if(kind==='employee')return t.type==='return'?a:t.type==='pay'?-a:0;
+  if(kind==='supplier')return t.type==='import'?a:t.type==='pay'?-a:0;
+  return 0;
+}
+function balance(p){return state.txns.filter(function(t){return t.partyId===p.id}).reduce(function(s,t){return s+delta(t,p.kind)},0)}
+function balText(kind,b){
+  b=r2(b);
+  if(b===0)return{label:'Settled',cls:''};
+  if(kind==='shop')return b>0?{label:'To receive',cls:'pos'}:{label:'Advance held',cls:'neg'};
+  return b>0?{label:'To pay',cls:'neg'}:{label:'Paid in advance',cls:'pos'};
+}
+function totals(){
+  var T={by:{},supplied:0,received:0,earned:0,paidWorkers:0,givenValue:0,importCost:0,paidSuppliers:0};
+  state.txns.forEach(function(t){
+    var s=T.by[t.itemId]=T.by[t.itemId]||{imported:0,cost:0,given:0,givenValue:0,supplied:0,suppliedAmt:0,made:0,madeAmt:0};
+    var q=Number(t.qty)||0,a=Number(t.amount)||0,p=partyById(t.partyId);
+    if(t.type==='import'){s.imported+=q;s.cost+=a;T.importCost+=a}
+    else if(t.type==='give'){s.given+=q;s.givenValue+=a;T.givenValue+=a}
+    else if(t.type==='supply'){s.supplied+=q;s.suppliedAmt+=a;T.supplied+=a}
+    else if(t.type==='receive'){T.received+=a}
+    else if(t.type==='return'){s.made+=q;s.madeAmt+=a;T.earned+=a}
+    else if(t.type==='pay'){if(p&&p.kind==='supplier')T.paidSuppliers+=a;else T.paidWorkers+=a}
+  });
+  return T;
+}
+
+/* ---------- small UI helpers ---------- */
+function sec(title,right){return h('div',{class:'sec'},h('h2',null,title),right||null)}
+function tile(l,v,c){return h('div',{class:'tile'},h('div',{class:'lbl'},l),h('div',{class:'val '+(c||'')},v))}
+var toastTimer;
+function toast(msg){var t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.hidden=true},2400)}
+function entryRow(t){
+  var T=TYPES[t.type]||{tag:t.type,pill:''},p=partyById(t.partyId),it=itemById(t.itemId),bits=[];
+  if(it&&t.qty)bits.push(qtyf(t.qty,it.unit)+' '+it.name);
+  if(t.rate)bits.push('@ '+rs(t.rate));
+  bits.push(fdate(t.date));
+  if(t.note)bits.push(t.note);
+  var title=p?p.name:(t.type==='import'?'No supplier':'Deleted party');
+  var cls=t.type==='receive'?'pos':t.type==='pay'?'neg':'';
+  return h('button',{class:'item',type:'button',onclick:function(){openEntry({id:t.id})}},
+    h('div',{class:'main'},h('div',{class:'t1'},h('span',{class:'pill '+T.pill},T.tag),' ',title),h('div',{class:'sub'},bits.join(' · '))),
+    h('div',{class:'amt '+cls},t.amount?rs(t.amount):''));
+}
+
+/* ---------- views ---------- */
+function renderChrome(){
+  var st=$('#status');
+  st.classList.remove('warn');
+  if(state.error){st.textContent='Sync problem';st.classList.add('warn')}
+  else if(state.mode==='connecting')st.textContent='Connecting';
+  else if(state.mode==='local')st.textContent='This browser only';
+  else if(state.slow){st.textContent='Saved data not reached yet';st.classList.add('warn')}
+  else st.textContent='Synced';
+  var nav=$('#nav');nav.replaceChildren();
+  VIEWS.forEach(function(v){
+    nav.append(h('button',{type:'button','aria-current':state.view===v?'page':null,onclick:function(){go(v)}},VIEW_LABEL[v]));
+  });
+  $('#fab').hidden=!store;
+}
+function render(){
+  renderChrome();
+  var m=$('#main');m.replaceChildren();
+  if(!store||!(state.ready.items&&state.ready.parties&&state.ready.txns)){
+    m.append(h('p',{class:'muted',style:'padding-top:24px'},'Opening your ledger...'));return;
+  }
+  if(state.mode==='local')m.append(h('div',{class:'card',style:'margin-top:12px'},h('strong',null,'Saved in this browser only. '),'Entries stay on this device and are not shared with other phones or computers. Clearing browser data erases them.'));
+  if(state.view==='home')renderHome();
+  else if(state.view==='khata')state.partyId?renderParty():renderKhata();
+  else if(state.view==='entries')renderEntries();
+  else renderItems();
+}
+function go(v){
+  state.view=v;state.partyId=null;
+  try{if(location.hash!=='#'+v)location.hash=v}catch(e){}
+  render();window.scrollTo(0,0);
+}
+
+function renderHome(){
+  var m=$('#main'),T=totals();
+  if(!state.txns.length){
+    m.append(h('div',{class:'card',style:'margin-top:12px'},
+      h('h2',{style:'font-size:17px;margin-bottom:6px'},'Start your khata'),
+      h('p',{class:'sub',style:'margin:0 0 4px'},'1. Add your wholesale shops and workers under Khata.'),
+      h('p',{class:'sub',style:'margin:0 0 4px'},'2. Add finished item categories with their rupee rates under Items.'),
+      h('p',{class:'sub',style:'margin:0 0 12px'},'3. Tap New entry to record an import, a supply, a payment.'),
+      h('button',{class:'btn primary',type:'button',onclick:function(){openEntry({})}},'Record first entry')));
+  }
+  var mats=state.items.filter(function(i){return i.kind==='material'}).sort(byName);
+  m.append(sec('Raw material'));
+  var g=h('div',{class:'cards'});
+  mats.forEach(function(it){
+    var s=T.by[it.id]||{};
+    g.append(h('div',{class:'card'},
+      h('div',{class:'lbl'},it.name+' in store'),
+      h('div',{class:'val big'},qtyf((s.imported||0)-(s.given||0),it.unit)),
+      h('div',{class:'sub'},'Imported '+qtyf(s.imported||0,it.unit)+' · Given to workers '+qtyf(s.given||0,it.unit)),
+      s.cost?h('div',{class:'sub'},'Import cost '+rs(s.cost)):null));
+  });
+  if(!mats.length)g.append(h('p',{class:'muted'},'No raw materials yet. Add fabric and lace under Items.'));
+  m.append(g);
+
+  m.append(sec('Wholesale shops'));
+  m.append(h('div',{class:'tiles'},tile('Supplied',rs(T.supplied)),tile('Received',rs(T.received),'pos'),tile('To receive',rs(T.supplied-T.received),T.supplied-T.received>0?'pos':'')));
+
+  m.append(sec('Workers'));
+  m.append(h('div',{class:'tiles'},tile('Wages earned',rs(T.earned)),tile('Paid',rs(T.paidWorkers)),tile('To pay',rs(T.earned-T.paidWorkers),T.earned-T.paidWorkers>0?'neg':''),tile('Items given (value)',rs(T.givenValue))));
+
+  if(T.importCost>0||T.paidSuppliers>0){
+    m.append(sec('Suppliers'));
+    m.append(h('div',{class:'tiles'},tile('Imports cost',rs(T.importCost)),tile('Paid',rs(T.paidSuppliers)),tile('To pay',rs(T.importCost-T.paidSuppliers),T.importCost-T.paidSuppliers>0?'neg':'')));
+  }
+
+  var prods=state.items.filter(function(i){return i.kind==='product'}).sort(byName);
+  if(prods.length){
+    m.append(sec('Finished items'));
+    var l=h('div',{class:'list'});
+    prods.forEach(function(it){
+      var s=T.by[it.id]||{};
+      l.append(h('div',{class:'item',style:'cursor:default'},
+        h('div',{class:'main'},h('div',{class:'t1'},it.name),h('div',{class:'sub'},'Made by workers '+qtyf(s.made||0,it.unit)+' · In hand '+qtyf((s.made||0)-(s.supplied||0),it.unit))),
+        h('div',{class:'amt'},rs(s.suppliedAmt||0),h('small',null,'Supplied '+qtyf(s.supplied||0,it.unit)))));
+    });
+    m.append(l);
+  }
+
+  if(state.txns.length){
+    m.append(sec('Recent entries',h('button',{class:'link',type:'button',onclick:function(){go('entries')}},'See all')));
+    var rl=h('div',{class:'list'});
+    state.txns.slice().sort(cmpDesc).slice(0,5).forEach(function(t){rl.append(entryRow(t))});
+    m.append(rl);
+  }
+}
+
+function renderKhata(){
+  var m=$('#main');
+  var chips=h('div',{class:'chips',style:'margin-top:14px',role:'group','aria-label':'Account type'});
+  ['shop','employee','supplier'].forEach(function(k){
+    chips.append(h('button',{class:'chip',type:'button','aria-pressed':state.khataTab===k,onclick:function(){state.khataTab=k;render()}},KIND[k].many));
+  });
+  m.append(chips);
+  var k=state.khataTab;
+  m.append(sec(KIND[k].many,h('button',{class:'btn',type:'button',onclick:function(){openParty({kind:k})}},'+ '+KIND[k].add)));
+  var list=state.parties.filter(function(p){return p.kind===k}).sort(byName);
+  if(!list.length){m.append(h('div',{class:'list'},h('p',{class:'empty',style:'margin:0'},'No '+KIND[k].many.toLowerCase()+' yet. Tap "'+KIND[k].add+'" to add the first one.')));return}
+  var l=h('div',{class:'list'});
+  list.forEach(function(p){
+    var b=balance(p),bt=balText(p.kind,b);
+    l.append(h('button',{class:'item',type:'button',onclick:function(){state.partyId=p.id;render();window.scrollTo(0,0)}},
+      h('div',{class:'main'},h('div',{class:'t1'},p.name),h('div',{class:'sub'},p.phone||'No phone saved')),
+      h('div',{class:'amt '+bt.cls},rs(Math.abs(b)),h('small',null,bt.label))));
+  });
+  m.append(l);
+}
+
+function breakdown(rows,type){
+  var o={};
+  rows.filter(function(t){return t.type===type}).forEach(function(t){var v=o[t.itemId]=o[t.itemId]||{qty:0,amt:0};v.qty+=Number(t.qty)||0;v.amt+=Number(t.amount)||0});
+  return Object.keys(o).map(function(id){return{it:itemById(id),qty:o[id].qty,amt:o[id].amt}});
+}
+function renderParty(){
+  var m=$('#main'),p=partyById(state.partyId);
+  if(!p){state.partyId=null;renderKhata();return}
+  var rows=state.txns.filter(function(t){return t.partyId===p.id}).sort(cmpAsc);
+  var run=0,lines=rows.map(function(t){run+=delta(t,p.kind);return{t:t,run:run}});
+  var bt=balText(p.kind,run);
+  m.append(h('button',{class:'link back',type:'button',onclick:function(){state.partyId=null;render()}},'Back to '+KIND[p.kind].many));
+  m.append(h('div',{class:'card',style:'margin-top:10px'},
+    h('div',{style:'display:flex;justify-content:space-between;gap:12px;align-items:flex-start'},
+      h('div',{style:'min-width:0'},h('h2',{style:'font-size:20px;overflow-wrap:anywhere'},p.name),h('div',{class:'sub'},KIND[p.kind].one+(p.phone?' · '+p.phone:''))),
+      h('button',{class:'btn',type:'button',onclick:function(){openParty({id:p.id})}},'Edit')),
+    h('div',{class:'lbl',style:'margin-top:14px'},bt.label),
+    h('div',{class:'val big '+bt.cls},rs(Math.abs(run)))));
+  var acts=p.kind==='shop'?['supply','receive']:p.kind==='employee'?['give','return','pay']:['import','pay'];
+  var ar=h('div',{class:'row-actions'});
+  acts.forEach(function(ty){ar.append(h('button',{class:'btn',type:'button',onclick:function(){openEntry({type:ty,partyId:p.id})}},'+ '+TYPES[ty].label))});
+  m.append(ar);
+  if(p.kind==='employee'){
+    var gv=breakdown(rows,'give'),rv=breakdown(rows,'return'),tl=h('div',{class:'tiles',style:'margin-top:14px'});
+    gv.forEach(function(x){tl.append(tile('Given: '+(x.it?x.it.name:'item'),qtyf(x.qty,x.it&&x.it.unit),''))});
+    rv.forEach(function(x){tl.append(tile('Returned: '+(x.it?x.it.name:'item'),qtyf(x.qty,x.it&&x.it.unit),'pos'))});
+    if(tl.children.length)m.append(tl);
+  }
+  m.append(sec('Account'));
+  if(!lines.length){m.append(h('div',{class:'list'},h('p',{class:'empty',style:'margin:0'},'No entries for '+p.name+' yet.')));return}
+  var tb=h('tbody');
+  lines.forEach(function(x){
+    var t=x.t,it=itemById(t.itemId),T=TYPES[t.type]||{tag:t.type,pill:''};
+    var tr=h('tr',{style:'cursor:pointer',onclick:function(){openEntry({id:t.id})}},
+      h('td',null,fdate(t.date)),
+      h('td',null,h('span',{class:'pill '+T.pill},T.tag),it?' '+it.name:'',t.note?h('div',{class:'sub'},t.note):null),
+      h('td',{class:'n'},it&&t.qty?qtyf(t.qty,it.unit):''),
+      h('td',{class:'n'},t.amount?rs(t.amount):''),
+      h('td',{class:'n'},rs(x.run)));
+    tb.append(tr);
+  });
+  m.append(h('div',{class:'tbl-wrap'},h('table',null,h('thead',null,h('tr',null,h('th',null,'Date'),h('th',null,'Entry'),h('th',{class:'n'},'Qty'),h('th',{class:'n'},'Amount'),h('th',{class:'n'},'Balance'))),tb)));
+}
+
+function renderEntries(){
+  var m=$('#main'),sc=h('div',{class:'scroller'}),chips=h('div',{class:'chips',role:'group','aria-label':'Filter entries'});
+  [['all','All']].concat(TYPE_ORDER.map(function(k){return[k,TYPES[k].tag]})).forEach(function(x){
+    chips.append(h('button',{class:'chip',type:'button','aria-pressed':state.entryFilter===x[0],onclick:function(){state.entryFilter=x[0];render()}},x[1]));
+  });
+  sc.append(chips);m.append(h('div',{style:'margin-top:14px'},sc));
+  var rows=state.txns.filter(function(t){return state.entryFilter==='all'||t.type===state.entryFilter}).sort(cmpDesc);
+  m.append(sec(rows.length+(rows.length===1?' entry':' entries')));
+  if(!rows.length){m.append(h('div',{class:'list'},h('p',{class:'empty',style:'margin:0'},'Nothing recorded here yet.')));return}
+  var l=h('div',{class:'list'});rows.forEach(function(t){l.append(entryRow(t))});m.append(l);
+}
+
+function renderItems(){
+  var m=$('#main');
+  m.append(h('p',{class:'sub',style:'margin:14px 0 0'},'Categories hold the rupee rates. Rates fill in the amount when you record an entry, and you can still change it there.'));
+  [['material','Raw material',null],['product','Finished items',null]].forEach(function(g){
+    m.append(sec(g[1],h('button',{class:'btn',type:'button',onclick:function(){openItem({kind:g[0]})}},'+ Add')));
+    var list=state.items.filter(function(i){return i.kind===g[0]}).sort(byName);
+    if(!list.length){m.append(h('div',{class:'list'},h('p',{class:'empty',style:'margin:0'},'None yet.')));return}
+    var l=h('div',{class:'list'});
+    list.forEach(function(it){
+      var sub=[];
+      if(it.rate!=null&&it.rate!=='')sub.push((g[0]==='material'?'Cost ':'Shop price ')+rs(it.rate)+' per '+it.unit);
+      if(g[0]==='product'&&it.wage!=null&&it.wage!=='')sub.push('Worker wage '+rs(it.wage)+' per '+it.unit);
+      l.append(h('button',{class:'item',type:'button',onclick:function(){openItem({id:it.id})}},
+        h('div',{class:'main'},h('div',{class:'t1'},it.name),h('div',{class:'sub'},sub.length?sub.join(' · '):'Counted in '+it.unit+', no rate set')),
+        h('div',{class:'sub'},'Edit')));
+    });
+    m.append(l);
+  });
+}
+
+/* ---------- sheet ---------- */
+var lastFocus=null;
+function openSheet(title){
+  lastFocus=document.activeElement;
+  $('#sheet-title').textContent=title;
+  $('#sheet-body').replaceChildren();
+  $('#sheet').hidden=false;
+  return $('#sheet-body');
+}
+function closeSheet(){
+  $('#sheet').hidden=true;
+  if(lastFocus&&lastFocus.focus){try{lastFocus.focus()}catch(e){}}
+}
+function field(label,input,hint){
+  return h('label',{class:'fld'},h('span',{class:'l'},label),input,hint?h('p',{class:'hint'},hint):null);
+}
+function armDelete(btn,label,fn){
+  var armed=false,tm;
+  btn.addEventListener('click',function(){
+    if(!armed){armed=true;btn.textContent='Tap again to delete';tm=setTimeout(function(){armed=false;btn.textContent=label},3500);return}
+    clearTimeout(tm);fn();
+  });
+}
+
+function rateFor(type,it){var r=type==='return'?it.wage:it.rate;return r==null?'':r}
+
+function openEntry(opts){
+  opts=opts||{};
+  var editing=opts.id?state.txns.find(function(t){return t.id===opts.id}):null;
+  var type=editing?editing.type:(opts.type||'supply');
+  var touched=!!editing,first=true;
+  var body=openSheet(editing?'Edit entry':'New entry');
+
+  var typeBox=h('div',{class:'chips',role:'group','aria-label':'Entry type'});
+  var fDate=h('input',{type:'date',id:'f-date',value:editing?editing.date:todayStr(),required:true});
+  var fParty=h('select',{id:'f-party'}),partyHint=h('p',{class:'hint'});
+  var fItem=h('select',{id:'f-item'}),itemHint=h('p',{class:'hint'});
+  var qtyLabel=h('span',{class:'l'},'Quantity');
+  var fQty=h('input',{type:'number',id:'f-qty',inputmode:'decimal',step:'any',min:'0'});
+  var fRate=h('input',{type:'number',id:'f-rate',inputmode:'decimal',step:'any',min:'0'});
+  var amtLabel=h('span',{class:'l'},'Amount (Rs)');
+  var fAmt=h('input',{type:'number',id:'f-amt',inputmode:'decimal',step:'any',min:'0'});
+  var fNote=h('input',{type:'text',id:'f-note',maxlength:'200'});
+  var err=h('p',{class:'err',role:'alert',hidden:true});
+  var itemWrap=h('div',{class:'fld',style:'gap:14px'});
+  var qtyRow=h('div',{class:'grid2'});
+  var partyWrap=h('label',{class:'fld'},h('span',{class:'l',id:'party-lbl'},'Party'),fParty,partyHint);
+  var itemFld=h('label',{class:'fld'},h('span',{class:'l'},'Item'),fItem,itemHint);
+  qtyRow.append(h('label',{class:'fld'},qtyLabel,fQty),h('label',{class:'fld'},h('span',{class:'l'},'Rate (Rs per unit)'),fRate));
+  itemWrap.append(itemFld,qtyRow);
+
+  function recalc(){
+    if(touched)return;
+    var q=parseFloat(fQty.value),r=parseFloat(fRate.value);
+    fAmt.value=(isFinite(q)&&isFinite(r))?String(r2(q*r)):'';
+  }
+  function partyOptions(){
+    var T=TYPES[type];
+    var cur=first?(opts.partyId||(editing&&editing.partyId)||''):fParty.value;
+    fParty.replaceChildren();
+    if(T.optParty)fParty.append(h('option',{value:''},'No supplier'));
+    var list=state.parties.filter(function(p){return T.kinds.indexOf(p.kind)>=0}).sort(byName);
+    list.forEach(function(p){fParty.append(h('option',{value:p.id},T.kinds.length>1?p.name+' ('+KIND[p.kind].one+')':p.name))});
+    if(list.some(function(p){return p.id===cur})||(T.optParty&&cur===''))fParty.value=cur;
+    var k=T.kinds[0];
+    $('#party-lbl').textContent=T.kinds.length>1?'Worker or supplier':KIND[k].one.charAt(0).toUpperCase()+KIND[k].one.slice(1);
+    partyHint.replaceChildren();
+    if(!list.length){
+      partyHint.append('No '+KIND[k].many.toLowerCase()+' yet. ',h('button',{class:'link',type:'button',onclick:function(){
+        openParty({kind:k,then:function(id){openEntry({type:type,partyId:id})}});
+      }},KIND[k].add));
+    }
+  }
+  function itemOptions(){
+    var T=TYPES[type];
+    var cur=first?(opts.itemId||(editing&&editing.itemId)||''):fItem.value;
+    fItem.replaceChildren();
+    var list=state.items.filter(function(i){return T.item==='any'||i.kind===T.item}).sort(byName);
+    list.forEach(function(i){fItem.append(h('option',{value:i.id},i.name))});
+    if(list.some(function(i){return i.id===cur}))fItem.value=cur;
+    itemHint.replaceChildren();
+    if(!list.length){
+      var kind=T.item==='material'?'material':'product';
+      itemHint.append('No categories yet. ',h('button',{class:'link',type:'button',onclick:function(){
+        openItem({kind:kind,then:function(id){openEntry({type:type,itemId:id})}});
+      }},'Add a category'));
+    }
+  }
+  function itemChanged(autofill){
+    var it=itemById(fItem.value);
+    qtyLabel.textContent='Quantity'+(it?' ('+it.unit+')':'');
+    if(autofill&&it)fRate.value=rateFor(type,it);
+    recalc();
+  }
+  function setType(t,initial){
+    type=t;var T=TYPES[t];
+    Array.prototype.forEach.call(typeBox.children,function(b){b.setAttribute('aria-pressed',String(b.dataset.t===t))});
+    itemWrap.hidden=!!T.money;
+    amtLabel.textContent=T.amt;
+    if(!initial)touched=false;
+    partyOptions();itemOptions();
+    if(!T.money)itemChanged(!initial||!editing);
+    else recalc();
+    first=false;
+  }
+  TYPE_ORDER.forEach(function(k){
+    typeBox.append(h('button',{class:'chip',type:'button','data-t':k,'aria-pressed':'false',onclick:function(){setType(k,false)}},TYPES[k].label));
+  });
+  fItem.addEventListener('change',function(){touched=false;itemChanged(true)});
+  fQty.addEventListener('input',recalc);
+  fRate.addEventListener('input',recalc);
+  fAmt.addEventListener('input',function(){touched=fAmt.value!==''});
+
+  var saveBtn=h('button',{class:'btn primary',type:'submit'},'Save entry');
+  var form=h('form',{class:'form',novalidate:true},
+    h('div',{class:'fld'},h('span',{class:'l'},'What happened'),typeBox),
+    field('Date',fDate),
+    partyWrap,itemWrap,
+    h('label',{class:'fld'},amtLabel,fAmt),
+    field('Note (optional)',fNote),
+    err,
+    h('div',{class:'formbtns'},editing?h('button',{class:'btn danger',type:'button',id:'del'},'Delete'):h('span'),saveBtn));
+  body.append(form);
+
+  setType(type,!!editing);
+  if(editing){
+    fQty.value=editing.qty?editing.qty:'';
+    fRate.value=editing.rate?editing.rate:'';
+    fAmt.value=editing.amount!=null?editing.amount:'';
+    fNote.value=editing.note||'';
+    var it0=itemById(fItem.value);qtyLabel.textContent='Quantity'+(it0?' ('+it0.unit+')':'');
+    armDelete($('#del',form),'Delete',function(){
+      store.remove('txns',editing.id).then(function(){closeSheet();toast('Entry deleted')}).catch(function(){err.textContent='Could not delete. Try again.';err.hidden=false});
+    });
+  }else if(opts.itemId){fItem.value=opts.itemId;itemChanged(true)}
+
+  form.addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var T=TYPES[type],qty=parseFloat(fQty.value),rate=parseFloat(fRate.value),amount=parseFloat(fAmt.value);
+    function bad(msg){err.textContent=msg;err.hidden=false}
+    if(!fDate.value)return bad('Pick a date.');
+    if(!T.optParty&&!fParty.value)return bad('Choose a '+(T.kinds.length>1?'worker or supplier':KIND[T.kinds[0]].one)+'. Add one first if the list is empty.');
+    if(!T.money){
+      if(!fItem.value)return bad('Choose an item. Add a category first if the list is empty.');
+      if(!(qty>0))return bad('Enter the quantity.');
+      if(!isFinite(amount))amount=isFinite(rate)?r2(qty*rate):0;
+    }else if(!(amount>0))return bad('Enter the amount.');
+    var doc={type:type,date:fDate.value,partyId:fParty.value||'',itemId:T.money?'':fItem.value,qty:T.money?0:qty,
+      rate:T.money?0:(isFinite(rate)?rate:0),amount:amount,note:fNote.value.trim(),createdAt:editing?(editing.createdAt||Date.now()):Date.now()};
+    saveBtn.disabled=true;err.hidden=true;
+    store.save('txns',editing?editing.id:store.newId(),doc).then(function(){closeSheet();toast('Saved')}).catch(function(e){
+      saveBtn.disabled=false;bad(e&&e.code==='quota_exceeded'?'The ledger is full. Delete old entries to add more.':'Could not save. Check your connection and try again.');
+    });
+  });
+  fDate.focus();
+}
+
+function openParty(opts){
+  opts=opts||{};
+  var editing=opts.id?partyById(opts.id):null;
+  var body=openSheet(editing?'Edit '+KIND[editing.kind].one:KIND[opts.kind||'shop'].add);
+  var fName=h('input',{type:'text',id:'p-name',maxlength:'80',value:editing?editing.name:'',autocomplete:'off'});
+  var fKind=h('select',{id:'p-kind'},['shop','employee','supplier'].map(function(k){return h('option',{value:k},KIND[k].one.charAt(0).toUpperCase()+KIND[k].one.slice(1))}));
+  fKind.value=editing?editing.kind:(opts.kind||'shop');
+  var fPhone=h('input',{type:'tel',id:'p-phone',maxlength:'30',value:editing?(editing.phone||''):'',autocomplete:'off'});
+  var err=h('p',{class:'err',role:'alert',hidden:true});
+  var used=editing&&state.txns.some(function(t){return t.partyId===editing.id});
+  var saveBtn=h('button',{class:'btn primary',type:'submit'},'Save');
+  var delBtn=editing&&!used?h('button',{class:'btn danger',type:'button'},'Delete'):h('span');
+  var form=h('form',{class:'form',novalidate:true},
+    field('Name',fName),
+    field('Type',fKind,used?'Entries exist for this account, so changing the type changes how its balance is worked out.':null),
+    field('Phone (optional)',fPhone),
+    err,h('div',{class:'formbtns'},delBtn,saveBtn));
+  body.append(form);
+  if(editing&&!used)armDelete(delBtn,'Delete',function(){
+    store.remove('parties',editing.id).then(function(){closeSheet();state.partyId=null;render();toast('Deleted')}).catch(function(){err.textContent='Could not delete.';err.hidden=false});
+  });
+  form.addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var name=fName.value.trim();
+    if(!name){err.textContent='Enter a name.';err.hidden=false;return}
+    var id=editing?editing.id:store.newId();
+    saveBtn.disabled=true;
+    store.save('parties',id,{name:name,kind:fKind.value,phone:fPhone.value.trim(),createdAt:editing?(editing.createdAt||Date.now()):Date.now()}).then(function(){
+      closeSheet();toast('Saved');
+      if(!editing)state.khataTab=fKind.value;
+      if(opts.then)opts.then(id);
+    }).catch(function(){saveBtn.disabled=false;err.textContent='Could not save. Try again.';err.hidden=false});
+  });
+  fName.focus();
+}
+
+function openItem(opts){
+  opts=opts||{};
+  var editing=opts.id?itemById(opts.id):null;
+  var kind0=editing?editing.kind:(opts.kind||'product');
+  var body=openSheet(editing?'Edit category':'New category');
+  var fName=h('input',{type:'text',id:'i-name',maxlength:'80',value:editing?editing.name:'',autocomplete:'off'});
+  var fKind=h('select',{id:'i-kind'},h('option',{value:'material'},'Raw material (fabric, lace)'),h('option',{value:'product'},'Finished item'));
+  fKind.value=kind0;
+  var fUnit=h('select',{id:'i-unit'},h('option',{value:'m'},'Meters (m)'),h('option',{value:'pcs'},'Pieces (pcs)'),h('option',{value:'set'},'Sets (set)'));
+  fUnit.value=editing?editing.unit:(kind0==='material'?'m':'pcs');
+  var rateLbl=h('span',{class:'l'},''),wageLbl=h('span',{class:'l'},'Worker wage per unit (Rs)');
+  var fRate=h('input',{type:'number',id:'i-rate',inputmode:'decimal',step:'any',min:'0',value:editing&&editing.rate!=null&&editing.rate!==''?editing.rate:''});
+  var fWage=h('input',{type:'number',id:'i-wage',inputmode:'decimal',step:'any',min:'0',value:editing&&editing.wage!=null&&editing.wage!==''?editing.wage:''});
+  var wageFld=h('label',{class:'fld'},wageLbl,fWage,h('p',{class:'hint'},'What you pay a worker for each piece they return.'));
+  var err=h('p',{class:'err',role:'alert',hidden:true});
+  var used=editing&&state.txns.some(function(t){return t.itemId===editing.id});
+  var saveBtn=h('button',{class:'btn primary',type:'submit'},'Save');
+  var delBtn=editing&&!used?h('button',{class:'btn danger',type:'button'},'Delete'):h('span');
+  function kindChanged(userChange){
+    var mat=fKind.value==='material';
+    rateLbl.textContent=mat?'Cost per unit (Rs, optional)':'Price you get per unit from the shop (Rs)';
+    wageFld.hidden=mat;
+    if(userChange)fUnit.value=mat?'m':'pcs';
+  }
+  fKind.addEventListener('change',function(){kindChanged(true)});
+  var form=h('form',{class:'form',novalidate:true},
+    field('Category name',fName),
+    field('Kind',fKind,used?'Entries use this category, so changing the kind affects which entries can pick it.':null),
+    field('Counted in',fUnit),
+    h('label',{class:'fld'},rateLbl,fRate),
+    wageFld,
+    err,h('div',{class:'formbtns'},delBtn,saveBtn));
+  body.append(form);kindChanged(false);
+  if(editing&&!used)armDelete(delBtn,'Delete',function(){
+    store.remove('items',editing.id).then(function(){closeSheet();toast('Deleted')}).catch(function(){err.textContent='Could not delete.';err.hidden=false});
+  });
+  form.addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var name=fName.value.trim();
+    if(!name){err.textContent='Enter a category name.';err.hidden=false;return}
+    var rate=parseFloat(fRate.value),wage=parseFloat(fWage.value),mat=fKind.value==='material';
+    var id=editing?editing.id:store.newId();
+    var doc={name:name,kind:fKind.value,unit:fUnit.value,rate:isFinite(rate)?rate:'',wage:(!mat&&isFinite(wage))?wage:'',createdAt:editing?(editing.createdAt||Date.now()):Date.now()};
+    saveBtn.disabled=true;
+    store.save('items',id,doc).then(function(){closeSheet();toast('Saved');if(opts.then)opts.then(id)}).catch(function(){saveBtn.disabled=false;err.textContent='Could not save. Try again.';err.hidden=false});
+  });
+  fName.focus();
+}
+
+/* ---------- boot ---------- */
+var freshTimer;
+function checkFresh(){
+  if(state.fresh.items&&state.fresh.parties&&state.fresh.txns){clearTimeout(freshTimer);state.slow=false}
+}
+function start(){
+  ['items','parties','txns'].forEach(function(c){
+    store.subscribe(c,function(rows,meta){
+      state[c]=rows;state.ready[c]=true;
+      if(!meta||!meta.fromCache)state.fresh[c]=true;
+      checkFresh();render();
+    },function(){state.error=true;render()});
+  });
+  freshTimer=setTimeout(function(){state.slow=true;render()},10000);
+  if(store.kind==='local'){
+    setTimeout(function(){
+      if(!state.items.length){
+        store.save('items',store.newId(),{name:'Fabric',kind:'material',unit:'m',rate:'',wage:'',createdAt:Date.now()});
+        store.save('items',store.newId(),{name:'Lace',kind:'material',unit:'m',rate:'',wage:'',createdAt:Date.now()});
+      }
+    },50);
+  }
+}
+function boot(){
+  var v=(location.hash||'').replace('#','');
+  if(VIEWS.indexOf(v)>=0)state.view=v;
+  render();
+  var p;
+  try{p=(window.claude&&window.claude.use)?window.claude.use('db'):Promise.resolve(null)}catch(e){p=Promise.resolve(null)}
+  p.catch(function(){return null}).then(function(db){
+    store=db?dbStore(db):localStore();
+    state.mode=store.kind;
+    start();render();
+  });
+}
+window.addEventListener('hashchange',function(){
+  var v=(location.hash||'').replace('#','');
+  if(VIEWS.indexOf(v)>=0&&v!==state.view){state.view=v;state.partyId=null;render()}
+});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('#sheet').hidden)closeSheet()});
+$('#sheet-x').addEventListener('click',closeSheet);
+$('#backdrop').addEventListener('click',closeSheet);
+$('#fab').addEventListener('click',function(){
+  var p=state.view==='khata'&&state.partyId?partyById(state.partyId):null;
+  if(p)openEntry({type:p.kind==='shop'?'supply':p.kind==='employee'?'give':'import',partyId:p.id});
+  else openEntry({});
+});
+boot();
+})();
+</script>
+</body>
+</html>
